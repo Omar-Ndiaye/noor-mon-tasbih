@@ -1,5 +1,14 @@
-import { Moon, RotateCcw, Sun, Volume2, Vibrate } from "lucide-react";
-import { useState } from "react";
+import {
+  Download,
+  Moon,
+  RotateCcw,
+  Share2,
+  Smartphone,
+  Sun,
+  Volume2,
+  Vibrate,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { NoorState } from "../types";
 import { translate } from "../utils/i18n";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -10,14 +19,63 @@ interface SettingsProps {
   onResetAll: () => void;
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
 export function Settings({
   state,
   onUpdatePreferences,
   onResetAll,
 }: SettingsProps) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isIOS, setIsIOS] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [showIOSInstructions, setShowIOSInstructions] = useState(false);
   const language = state.preferences.language;
   const t = (key: Parameters<typeof translate>[1]) => translate(language, key);
+
+  useEffect(() => {
+    const ios =
+      /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      ("standalone" in navigator &&
+        (navigator as Navigator & { standalone?: boolean }).standalone === true);
+
+    setIsIOS(ios);
+    setIsStandalone(standalone);
+
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+
+    window.addEventListener(
+      "beforeinstallprompt",
+      handleBeforeInstallPrompt,
+    );
+
+    return () =>
+      window.removeEventListener(
+        "beforeinstallprompt",
+        handleBeforeInstallPrompt,
+      );
+  }, []);
+
+  const installApp = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    if (choice.outcome === "accepted") {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+    }
+  };
 
   return (
     <div className="page settings-page">
@@ -29,6 +87,53 @@ export function Settings({
       </header>
 
       <section className="settings-stack">
+        <article className="settings-card install-card">
+          <div className="install-card-heading">
+            <span className="setting-icon">
+              <Smartphone size={20} />
+            </span>
+            <div>
+              <h2>Installer NOOR</h2>
+              <p>
+                Accédez rapidement à votre tasbih, même hors connexion.
+              </p>
+            </div>
+          </div>
+
+          {isStandalone ? (
+            <p className="install-status">NOOR est déjà installé sur cet appareil.</p>
+          ) : installPrompt ? (
+            <button className="button-primary" onClick={installApp}>
+              <Download size={18} />
+              Installer NOOR
+            </button>
+          ) : isIOS ? (
+            <>
+              <button
+                className="button-primary"
+                onClick={() => setShowIOSInstructions((visible) => !visible)}
+              >
+                <Share2 size={18} />
+                Voir le tutoriel iPhone
+              </button>
+              {showIOSInstructions && (
+                <ol className="install-instructions">
+                  <li>Ouvrez NOOR dans Safari.</li>
+                  <li>Appuyez sur le bouton Partager.</li>
+                  <li>
+                    Choisissez « Sur l’écran d’accueil », puis « Ajouter ».
+                  </li>
+                </ol>
+              )}
+            </>
+          ) : (
+            <p className="install-status">
+              Utilisez le menu de votre navigateur pour ajouter NOOR à l’écran
+              d’accueil.
+            </p>
+          )}
+        </article>
+
         <article className="settings-card">
           <h2>{t("theme")}</h2>
           <div className="segmented">
